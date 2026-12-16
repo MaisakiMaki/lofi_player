@@ -4,102 +4,322 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Lofi Player</title>
+<meta name="theme-color" content="#1a1629">
+<title>夜のレコード棚</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <style>
+  :root {
+    --night: #1a1629; --panel: #261f38; --line: #43395c;
+    --text: #f4eefa; --muted: #b8acca; --lamp: #ecbb7e; --lamp-ink: #33210c; --rose: #f0a3bd;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 12px; background: #14181a; color: #eef3ee; font-family: system-ui, sans-serif; }
-  .wrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
-  .video { width: 356px; max-width: 100%; height: 200px; }
-  .video iframe { width: 100%; height: 100%; border: 0; border-radius: 8px; }
-  .panel { flex: 1; min-width: 240px; }
-  #title { font-weight: 600; line-height: 1.4; }
-  #info { margin: 4px 0 10px; font-size: 13px; color: #a9b8ac; }
-  input[type=range] { width: 100%; accent-color: #9be07a; }
-  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-  button { padding: 8px 12px; border: 1px solid #4b5f50; border-radius: 8px; background: #1f2823; color: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
-  button:hover { background: #2b3830; }
-  button[aria-pressed=true] { border-color: #9be07a; color: #9be07a; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); background-color: var(--night);
+    /* リポジトリに bg.jpg / bg.png / bg.webp のどれかを置くと背景になる。無ければ夜の色だけ */
+    background-image: linear-gradient(#1a1629b8, #1a1629d9), url("bg.jpg"), url("bg.png"), url("bg.webp"), radial-gradient(60rem 34rem at 100% 100%, #5c3d3a 0, transparent 70%), radial-gradient(50rem 36rem at 0 0, #2f3564 0, transparent 70%);
+    background-position: center; background-size: cover; background-attachment: fixed;
+    font: 500 15px/1.6 "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
+  .field input:focus-visible { outline-offset: -1px; }
+  [hidden] { display: none !important; }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  h1, h2 { margin: 0; font-weight: 700; }
+
+  .stage { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .deck { position: relative; width: min(100%, 340px); margin: 0 auto; padding-right: 34px; }
+  .platter { position: relative; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 14px 40px #0009;
+    background: repeating-radial-gradient(circle, #0b0911 0 3px, #17131f 3.5px 4px); }
+  .platter::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(transparent 0 7%, #ffffff1c 12%, transparent 18% 57%, #ffffff1c 62%, transparent 68%); }
+  .label { position: absolute; inset: 17%; border-radius: 50%; border: 3px solid #0b0911;
+    background: linear-gradient(140deg, #5b4a86, #8a5573) center / auto 136%;
+    animation: spin 9s linear infinite paused; }
+  .label::after { content: ""; position: absolute; inset: 46.5%; border-radius: 50%; background: var(--night); box-shadow: 0 0 0 3px #ffffff40; }
+  .spin .label { animation-play-state: running; }
+  .arm { position: absolute; top: 0; right: 0; width: 60px; height: 70%; transform-origin: 38px 22px; transform: rotate(-8deg); transition: transform .7s ease-in-out; filter: drop-shadow(0 4px 5px #0008); }
+  .spin .arm { transform: rotate(13deg); }
+  .video { width: 100%; height: 200px; margin-top: 20px; border-radius: 12px; overflow: hidden; background: #0e0b17; }
+  .video iframe, .video > div { display: block; width: 100%; height: 100%; border: 0; }
+  .now { margin: 16px 0 10px; }
+  h1 { font-size: 19px; line-height: 1.45; text-wrap: pretty; overflow-wrap: anywhere; }
+  .sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .seek { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; min-width: 0; height: 24px; margin: 0; accent-color: var(--lamp); cursor: pointer; }
+  .controls { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; }
+  .icon:hover { background: #ffffff14; }
+  .icon svg { width: 22px; height: 22px; fill: currentColor; }
+  #play { width: 56px; height: 56px; background: var(--lamp); color: var(--lamp-ink); }
+  #play:hover { background: #f6cd99; }
+  #shuffle { color: var(--muted); }
+  #shuffle[aria-pressed=true] { color: var(--lamp); background: #ecbb7e24; }
+  .volume { flex: 1; min-width: 0; max-width: 170px; margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .volume svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+
+  .shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h2 { font-size: 17px; }
+  .text-btn { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); white-space: nowrap; }
+  .text-btn:hover { border-color: var(--lamp); }
+  .text-btn.main { background: var(--lamp); border-color: var(--lamp); color: var(--lamp-ink); font-weight: 700; }
+  form { margin-bottom: 18px; }
+  label { display: block; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
+  .field { display: flex; gap: 8px; }
+  .field input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: #120f1e; }
+  .field input::placeholder { color: #8f84a5; }
+  .msg { margin: 8px 0 0; font-size: 13px; color: var(--rose); }
+
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px 18px; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); }
+  li { position: relative; min-width: 0; }
+  .record { width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .sleeve { position: relative; display: block; width: 84%; aspect-ratio: 1; margin-bottom: 8px; }
+  .disc { position: absolute; inset: 4%; border-radius: 50%; transition: transform .35s ease-out;
+    background: radial-gradient(circle, #1a1629 0 4%, var(--rose) 4.5% 17%, #0b0911 17.5% 30%, #1d1828 30.5% 31%, #0b0911 31.5% 44%, #1d1828 44.5% 45%, #0b0911 45.5% 58%, #1d1828 58.5% 59%, #0b0911 59.5%); }
+  .disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(transparent 0 8%, #ffffff1f 12%, transparent 17% 58%, #ffffff1f 62%, transparent 67%); }
+  .cover { position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(140deg, #5b4a86, #8a5573) center / auto 136%; box-shadow: 0 4px 14px #0006; }
+  .record:hover .disc { transform: translateX(10%); }
+  [aria-current=true] .disc, .record[aria-current=true]:hover .disc { transform: translateX(19%); }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  .name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; overflow-wrap: anywhere; }
+  [aria-current=true] .name { color: var(--lamp); font-weight: 700; }
+  .remove { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; background: #120f1ee0; opacity: 0; transition: opacity .15s; }
+  .remove svg { width: 16px; height: 16px; }
+  li:hover .remove, .remove:focus-visible { opacity: 1; }
+  @media (hover: none) { .remove { opacity: 1; } }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); padding: 10px 12px 10px 18px; border: 1px solid var(--line); border-radius: 14px; background: #120f1e; }
+  @media (min-width: 560px) {
+    .stage { grid-template-columns: minmax(0, 1fr) 200px; column-gap: 24px; align-items: end; }
+    .player-ui { grid-column: 1 / -1; grid-row: 2; }
+    .video { margin: 0; }
+  }
+  @media (min-width: 820px) { main { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); padding: 32px; gap: 40px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="video"><div id="player"></div></div>
-  <div class="panel">
-    <div id="title">読み込み中…</div>
-    <div id="info"></div>
-    <input id="seek" type="range" min="0" max="100" value="0" aria-label="再生位置">
-    <div class="row">
-      <button id="prev">前へ</button>
-      <button id="play">再生</button>
-      <button id="next">次へ</button>
-      <button id="shuffle" aria-pressed="false">シャッフル</button>
-      <input id="volume" type="range" min="0" max="100" value="50" aria-label="音量">
+<main>
+  <section class="stage" aria-label="再生中">
+    <div class="deck" aria-hidden="true">
+      <div class="platter"><div class="label" id="label"></div></div>
+      <svg class="arm" viewBox="0 0 60 220" preserveAspectRatio="xMidYMin meet"><path d="M38 22v128l-17 34" fill="none" stroke="#d9cfe6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="m24 174 8 5-12 23-9-5z" fill="#ecbb7e"/><circle cx="38" cy="22" r="17" fill="#43395c"/><circle cx="38" cy="22" r="7" fill="#d9cfe6"/></svg>
     </div>
-  </div>
-</div>
-<script>
-// 曲を変えるときは、この一覧の動画IDを書き換える
-const VIDEO_IDS = [
-  "3XNyNHd-iNM", "LxduFWbbndE", "aHUVqV5CO6w", "c-2OC6CQgTE", "D_qiWvjJ3kk",
-  "lclt459JpVQ", "8hrnKtR7tE8", "_PSjoVXFGAQ", "nOj_A3aZxGs", "4HMRiPChcXM",
-  "Ez-qiX8UDg0", "92E0X59wzeg", "9fR9R0nlN1I", "G_JfKOjwzwo", "ZuifkacZ0TA",
-  "iTlJ1gZtmdg", "h0djuhl97Kw"
-];
-const $ = (id) => document.getElementById(id);
-let player, shuffled = false, errors = 0;
+    <div class="player-ui">
+    <div class="now">
+      <h1 id="title">今日はどれを聴く？</h1>
+      <div class="sub" id="info">棚からプレイリストを選ぶと流れるよ</div>
+      <p class="msg" id="playMsg" role="alert" hidden></p>
+    </div>
+    <div class="seek"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="再生位置"><span id="total">0:00</span></div>
+    <div class="controls">
+      <button class="icon" id="prev" aria-label="前の曲"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM19 5.5v13L9.5 12z"/></svg></button>
+      <button class="icon" id="play" aria-label="再生"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5v14l11-7z"/></svg></button>
+      <button class="icon" id="next" aria-label="次の曲"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM5 5.500v13l9.500-6.500z"/></svg></button>
+      <button class="icon" id="shuffle" aria-label="シャッフル" aria-pressed="false" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.600 9.200 5.400 4 4 5.400l5.200 5.200zM14.500 4l2 2L4 18.600 5.400 20 18 7.500l2 2V4zm.300 9.400-1.400 1.400 3.100 3.200-2 2H20v-5.500l-2 2z"/></svg></button>
+      <div class="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13.500 3A4.500 4.500 0 0 0 14 8v8a4.500 4.500 0 0 0 2.500-4z"/></svg><input id="volume" type="range" min="0" max="100" aria-label="音量"></div>
+    </div>
+    </div>
+    <div class="video" id="video"></div>
+  </section>
 
+  <section aria-label="プレイリストの棚">
+    <div class="shelf-head"><h2>プレイリスト</h2><button class="text-btn" id="addOpen" aria-expanded="false">追加する</button></div>
+    <form id="addForm" hidden>
+      <label for="url">YouTubeの再生リストのリンク</label>
+      <div class="field"><input id="url" autocomplete="off" placeholder="https://youtube.com/playlist?list=…"><button class="text-btn main" id="addBtn">登録</button></div>
+      <p class="msg" id="addMsg" role="alert" hidden></p>
+    </form>
+    <ul id="shelf"></ul>
+    <p class="sub" id="empty" hidden>まだ何もないよ。「追加する」から再生リストのリンクを貼ってね。</p>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button class="text-btn" id="undo">元に戻す</button></div>
+
+<script>
+// 初めて開いたときに棚に入っているリスト
+const DEFAULT_LISTS = [
+  { id: "PLeu5h4ylwg_4", name: "lofi用(lofiじゃない)", cover: "https://i.ytimg.com/vi/FxpvjKqf4QE/hqdefault.jpg" }
+];
+const KEY = "lofi-player";
+const $ = (id) => document.getElementById(id);
+const PLAY = "M8 5v14l11-7z", PAUSE = "M6.500 5h4v14h-4zM13.500 5h4v14h-4z";
+
+let state = { lists: DEFAULT_LISTS, last: null, volume: 50, shuffle: false };
+try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+
+let player = null, current = null, ready = false, errors = 0, seeking = false, run = 0, toastTimer;
+
+const apiReady = new Promise((resolve) => { window.onYouTubeIframeAPIReady = resolve; });
 const time = (s) => {
   s = Math.floor(s || 0);
-  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  const m = Math.floor(s / 60), h = Math.floor(m / 60), sec = String(s % 60).padStart(2, "0");
+  return h ? h + ":" + String(m % 60).padStart(2, "0") + ":" + sec : m + ":" + sec;
 };
+const show = (el, text) => { el.textContent = text || ""; el.hidden = !text; };
 
-function onYouTubeIframeAPIReady() {
-  player = new YT.Player("player", {
-    width: 356, height: 200,
-    playerVars: { playsinline: 1 },
+function setLabel(url) {
+  const image = /^https:\/\/i\.ytimg\.com\/[\w\-./]+$/.test(url || "") ? 'url("' + url + '")' : "";
+  if ($("label").style.backgroundImage !== image) $("label").style.backgroundImage = image;
+}
+
+function setPlaying(on) {
+  $("playIcon").setAttribute("d", on ? PAUSE : PLAY);
+  $("play").setAttribute("aria-label", on ? "一時停止" : "再生");
+  document.body.classList.toggle("spin", on);
+}
+
+// リストを切り替えるたびにプレイヤーを作り直す（使い回すと前のリストの状態が残るため）
+async function openList(list, autoplay) {
+  const mine = ++run;
+  current = list; state.last = list.id; save(); renderShelf();
+  ready = false; errors = 0; setPlaying(false); show($("playMsg"));
+  if (player) { try { player.destroy(); } catch {} player = null; }
+  setLabel(list.cover);
+  $("title").textContent = "読み込み中…"; $("info").textContent = list.name;
+  $("cur").textContent = $("total").textContent = "0:00"; $("seek").value = 0;
+  $("video").innerHTML = "<div id='yt'></div>";
+  await apiReady;
+  if (mine !== run) return;
+  player = new YT.Player("yt", {
+    playerVars: { listType: "playlist", list: list.id, playsinline: 1 },
     events: {
       onReady: () => {
-        player.setVolume(Number($("volume").value));
-        player.cuePlaylist(VIDEO_IDS);
-        $("title").textContent = "準備OK。再生を押してね";
-        setInterval(update, 500);
+        if (mine !== run) return;
+        const count = (player.getPlaylist() || []).length;
+        if (!count) return;
+        ready = true;
+        player.setVolume(state.volume);
+        player.setLoop(true);
+        if (state.shuffle) player.setShuffle(true);
+        if (autoplay) state.shuffle ? player.playVideoAt(Math.floor(Math.random() * count)) : player.playVideo();
+        else { $("title").textContent = list.name; $("info").textContent = count + "曲"; }
       },
       onStateChange: (e) => {
-        if (e.data === YT.PlayerState.PLAYING) errors = 0;
-        $("play").textContent = e.data === YT.PlayerState.PLAYING ? "停止" : "再生";
+        if (mine !== run) return;
+        if (e.data === 1) { ready = true; errors = 0; show($("playMsg")); }
+        if (e.data !== -1) setPlaying(e.data === 1 || e.data === 3);
         update();
       },
       onError: (e) => {
-        $("info").textContent = "再生エラー " + e.data;
-        // 埋め込み禁止や削除済みの曲は飛ばす。全曲だめなら止まる
-        if ([100, 101, 150].includes(e.data) && ++errors < VIDEO_IDS.length) player.nextVideo();
+        if (mine !== run) return;
+        const count = (player.getPlaylist() || []).length;
+        if (count && [5, 100, 101, 150].includes(e.data) && ++errors < count) {
+          show($("playMsg"), "ここでは流せない曲だったから、次に進んだよ。");
+          player.nextVideo();
+          return;
+        }
+        setPlaying(false);
+        $("title").textContent = list.name; $("info").textContent = "";
+        show($("playMsg"), "このリストは流せなかった（エラー" + e.data + "）。YouTubeで「公開」になっているか、年齢制限つきの曲が入っていないか確認してみて。");
       }
     }
   });
 }
 
 function update() {
-  const data = player.getVideoData && player.getVideoData();
-  const total = player.getDuration();
-  if (!data || !data.title || !total) return;
+  if (!ready || !player || !player.getVideoData) return;
+  const data = player.getVideoData() || {}, total = player.getDuration() || 0, now = player.getCurrentTime() || 0;
+  const count = (player.getPlaylist() || []).length;
+  if (!data.title || player.getPlayerState() === 5) return;
   $("title").textContent = data.title;
-  $("info").textContent = data.author + " ・ " + time(player.getCurrentTime()) + " / " + time(total);
-  if (document.activeElement !== $("seek")) $("seek").value = player.getCurrentTime() / total * 100;
+  if (data.video_id) setLabel("https://i.ytimg.com/vi/" + data.video_id + "/hqdefault.jpg");
+  $("info").textContent = [data.author, current.name, count ? (player.getPlaylistIndex() + 1) + " / " + count + "曲" : ""].filter(Boolean).join("・");
+  $("total").textContent = time(total);
+  if (!seeking) { $("cur").textContent = time(now); $("seek").value = total ? now / total * 1000 : 0; }
+}
+setInterval(update, 500);
+
+function renderShelf() {
+  $("shelf").replaceChildren(...state.lists.map((list) => {
+    const li = document.createElement("li");
+    li.innerHTML = '<button class="record"><span class="sleeve"><span class="disc"></span><span class="cover"></span></span><span class="name"></span></button>' +
+      '<button class="icon remove"><svg viewBox="0 0 24 24"><path d="M18.300 7.100 13.400 12l4.900 4.900-1.400 1.400-4.900-4.900-4.900 4.900-1.400-1.400 4.900-4.900-4.900-4.900 1.400-1.400 4.900 4.900 4.900-4.900z"/></svg></button>';
+    const record = li.querySelector(".record");
+    li.querySelector(".name").textContent = list.name;
+    if (/^https:\/\/i\.ytimg\.com\/[\w\-./]+$/.test(list.cover || "")) li.querySelector(".cover").style.backgroundImage = 'url("' + list.cover + '"), linear-gradient(140deg, #5b4a86, #8a5573)';
+    if (current && current.id === list.id) record.setAttribute("aria-current", "true");
+    record.onclick = () => openList(list, true);
+    const remove = li.querySelector(".remove");
+    remove.setAttribute("aria-label", list.name + "を棚から外す");
+    remove.onclick = () => removeList(list);
+    return li;
+  }));
+  $("empty").hidden = state.lists.length > 0;
 }
 
-$("play").onclick = () => player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo();
-$("prev").onclick = () => player.previousVideo();
-$("next").onclick = () => player.nextVideo();
+function removeList(list) {
+  const index = state.lists.indexOf(list);
+  state.lists = state.lists.filter((l) => l !== list); save(); renderShelf();
+  $("toastText").textContent = "棚から外したよ";
+  $("toast").hidden = false;
+  $("undo").onclick = () => {
+    const lists = state.lists.slice(); lists.splice(index, 0, list);
+    state.lists = lists; save(); renderShelf(); $("toast").hidden = true;
+  };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 7000);
+}
+
+function listIdFrom(text) {
+  text = text.trim();
+  const match = text.match(/[?&]list=([\w-]+)/);
+  return match ? match[1] : /^(PL|OL|UU|LR)[\w-]{8,}$/.test(text) ? text : null;
+}
+
+$("addOpen").onclick = () => {
+  const open = $("addForm").hidden;
+  $("addForm").hidden = !open;
+  $("addOpen").setAttribute("aria-expanded", open);
+  $("addOpen").textContent = open ? "閉じる" : "追加する";
+  if (open) $("url").focus();
+};
+$("addForm").onsubmit = async (e) => {
+  e.preventDefault();
+  show($("addMsg"));
+  const id = listIdFrom($("url").value);
+  if (!id) return show($("addMsg"), "リンクに「list=」が見つからなかった。再生リストの「共有」からコピーしたリンクを貼ってね。");
+  if (/^(WL|LL|RD)/.test(id)) return show($("addMsg"), "「後で見る」「高く評価した動画」「ミックス」は登録できないよ。自分で作った再生リストを使ってね。");
+  if (state.lists.some((l) => l.id === id)) return show($("addMsg"), "このリストはもう棚にあるよ。");
+  $("addBtn").disabled = true; $("addBtn").textContent = "確認中…";
+  try {
+    const res = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/playlist?list=" + id));
+    if (!res.ok) throw new Error(res.status);
+    const info = await res.json();
+    state.lists = [...state.lists, { id, name: info.title || "名前のないリスト", cover: info.thumbnail_url || "" }];
+    save(); renderShelf();
+    $("url").value = ""; $("addOpen").click();
+  } catch {
+    show($("addMsg"), "リストを読み込めなかった。YouTubeで「公開」になっているか確認して、もう一度試してね。");
+  } finally {
+    $("addBtn").disabled = false; $("addBtn").textContent = "登録";
+  }
+};
+
+$("play").onclick = () => {
+  if (!current) { if (state.lists[0]) openList(state.lists[0], true); return; }
+  if (!ready) return;
+  [1, 3].includes(player.getPlayerState()) ? player.pauseVideo() : player.playVideo();
+};
+$("prev").onclick = () => ready && player.previousVideo();
+$("next").onclick = () => ready && player.nextVideo();
 $("shuffle").onclick = () => {
-  shuffled = !shuffled;
-  player.setShuffle(shuffled);
-  $("shuffle").setAttribute("aria-pressed", shuffled);
+  state.shuffle = !state.shuffle; save();
+  $("shuffle").setAttribute("aria-pressed", state.shuffle);
+  if (ready) player.setShuffle(state.shuffle);
 };
-$("volume").oninput = (e) => player.setVolume(Number(e.target.value));
-$("seek").onchange = (e) => {
-  player.seekTo(player.getDuration() * e.target.value / 100, true);
-  e.target.blur();
-};
+$("volume").oninput = (e) => { state.volume = Number(e.target.value); save(); if (ready) player.setVolume(state.volume); };
+$("seek").oninput = (e) => { seeking = true; if (ready) $("cur").textContent = time(player.getDuration() * e.target.value / 1000); };
+$("seek").onchange = (e) => { if (ready) player.seekTo(player.getDuration() * e.target.value / 1000, true); seeking = false; };
+
+$("volume").value = state.volume;
+$("shuffle").setAttribute("aria-pressed", state.shuffle);
+renderShelf();
+const last = state.lists.find((l) => l.id === state.last);
+if (last) openList(last, false);
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>
